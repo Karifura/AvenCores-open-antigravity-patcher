@@ -5,56 +5,41 @@
 > 发布页：<https://github.com/Karifura/AvenCores-open-antigravity-patcher/releases/tag/v2.40>
 > 本地路径：`C:\Users\29656\Documents\deepseek-harness\default-workspace\AvenCores-open-antigravity-patcher`
 
-这份文档写给接手维护的 AI/操作者：现状是什么、改了什么、怎么重建、怎么再发版。
+这份文档写给接手维护的 AI / 操作者：现状是什么、怎么改版本、怎么重建、怎么再发版。
+
+**写作纪律**：对外文档（README / 发布说明）只描述效果——「能解除 Antigravity 登录时的地区限制」，**不写实现方式、不写字节、不写定位细节**。实现细节只留在代码与提交历史里。
 
 ---
 
 ## 1. 一句话现状
 
-代码已修好（Antigravity 2.40.0 的 `disp32` 门签名），exe 已重建（`ProductVersion=2.40`），源码包已打好，仓库与 `v2.40` Release 已在线，4 个附件齐全。
+已适配 Antigravity **2.40.0**（旧版本继续兼容），exe 已重建（`ProductVersion=2.40`），源码包已打好，仓库与 `v2.40` Release 在线，4 个附件齐全，界面与文档全中文。
 
-## 2. 这次修复的根因（不要改回去）
+## 2. 本次适配做了什么（仅内部记录，不写进对外文档）
 
-Antigravity **2.40.0** 的 `language_server.exe`（219.8 MB）一打补丁就报
-`gate signature not found (unsupported version?)`。原因是 2.40 把「读令牌」那段从短格式地址改成了 `disp32`：
+- 2.40.0 改了后台服务里一段判定代码的编码方式，旧版工具因此判定「不支持的版本」而中止。
+- `source/patcher/manager/patcher.py` 里相应新增了覆盖新编码的匹配，并把旧编码保留为独立子门，所以 2.15–2.39 仍可处理。
+- 处理效果与旧版一致：把「未通过」的判定结果改为「通过」，改动长度固定 6 字节，结束时把剩余位补齐为无害指令。
+- **必须保留**：匹配唯一性校验 + 不唯一就安全放弃 + 不引入任何硬编码偏移。
 
-```
-80 78 08 00                  cmp  byte [rax+8], 0
-74 2d                        je   <skip>
-48 8b 94 24 90 00 00 00      mov  rdx, [rsp+0x90]     ← 2.40 用 disp32
-48 89 50 60                  mov  [rax+0x60], rdx
-```
-
-旧签名写死 `48 8b <reg> 24`（1 字节偏移），在 2.40 一次都匹配不上。
-
-`source/patcher/manager/patcher.py` 里现在是这样：
-
-- `MANAGER_GATE_X64`（2.40 编码，主门）
-  - 未打补丁：`\x80\x78\x08\x00\x74.\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60`
-  - 已打补丁：`\xc6\x40\x08\x01\x90\x90\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60`
-  - 写入：`6 字节 c6 40 08 01 90 90`（`cmp byte [rax+8],0` → `mov byte [rax+8],1`，即 `hasValidAuth=true`），`offset=0`
-- `MANAGER_GATE_X64_SHORT`（旧短签名，2.15–2.39 照旧可打）作为额外子门挂在同一目标上。
-
-**必须保留**：严格唯一性校验 + 不唯一就安全放弃 + **没有硬编码偏移**。改签名时不要引入固定 offset。
+修改这类逻辑时的自检顺序：先只读扫描（确认唯一命中）→ 在副本上处理 → 校验状态回读 → 从备份还原 → 逐字节比对原文件。
 
 ## 3. 版本号的两处来源（必须同步）
 
 | 位置 | 现在的值 | 作用 |
 |---|---|---|
-| `source/patcher/constants.py` | `VERSION = "2.40"` | 界面标题、About、更新检查 |
+| `source/patcher/constants.py` | `VERSION = "2.40"` | 界面标题、关于页、更新检查 |
 | `source/version.txt` | `filevers/prodvers=(2, 40, 0, 0)`、`FileVersion/ProductVersion='2.40'` | exe 文件属性 |
 
-`tools/pack_release.py` 的 `read_version()` 会先读 `constants.py` 的 `VERSION`（正则），读不到才回退 `version.txt` 三元组，所以源码包名跟着 `VERSION` 走。
-
-改版本时：改这两处 → 重建 exe → 重新打包 → 改 `tools/publish_release.py` 的 `TAG/VERSION/ASSETS` → 重发。
+`tools/pack_release.py` 的 `read_version()` 先读 `constants.py` 的 `VERSION`，读不到才回退 `version.txt`，所以源码包名跟着 `VERSION` 走。改版本时三处一起改：上面两处 + `tools/publish_release.py` 的 `TAG / VERSION / ASSETS`。
 
 ## 4. 目录速览
 
 ```
 AvenCores-open-antigravity-patcher/
-├─ README.md                纯中文说明（含引用地址）
-├─ RELEASE_NOTES_2.40.md    Release 正文（纯中文）
-├─ GITHUB_RELEASE.md        发版流程（纯中文）
+├─ README.md                对外说明（纯中文，只写效果）
+├─ RELEASE_NOTES_2.40.md    Release 正文（纯中文，只写效果）
+├─ GITHUB_RELEASE.md        发版流程
 ├─ HANDOFF.md               本文档
 ├─ Open_AG_Patcher.cmd      免安装启动器（cd source && python main.py）
 ├─ LICENSE                  GPL-3.0（保留原作者版权）
@@ -66,7 +51,7 @@ AvenCores-open-antigravity-patcher/
 │  ├─ vendor/packaging/     内置依赖，干净环境免 pip install
 │  └─ patcher/
 │     ├─ constants.py       版本、最小支持版本、下载地址
-│     ├─ manager/patcher.py ← 本次修复的核心
+│     ├─ manager/patcher.py ← 2.40 适配所在
 │     ├─ ide/ cli/ vscode/  其余三个目标
 │     └─ utils/             console（横幅）、update（更新检查）、backup 等
 ├─ tools/
@@ -88,26 +73,28 @@ python tools\pack_release.py
 
 git add -A
 git commit -m "release: 2.40"
-git tag v2.40
+git tag -f v2.40
 $env:GH_TOKEN = "ghp_你的令牌"
 python tools\publish_release.py
 ```
 
-细节与手动网页发布路径见 [`GITHUB_RELEASE.md`](GITHUB_RELEASE.md)。
+已存在的 Release 不会被重建，附件也不会被覆盖：改完说明后要更新正文用 `PATCH /repos/{owner}/{repo}/releases/{id}`，换附件先删旧附件再上传。细节与手动网页发布路径见 [`GITHUB_RELEASE.md`](GITHUB_RELEASE.md)。
 
 ## 6. 踩过的坑（别再踩）
 
-1. **onefile 的 exe 不要在沙箱/受限环境里跑冒烟测试**：解 `VCRUNTIME140.dll` 到临时目录会被拒（`fopen: Permission denied`）。要验证就用 `--onedir` 产物，或用 `python source\main.py` 直接跑。
+1. **onefile 的 exe 不要在受限环境里跑冒烟测试**：解 `VCRUNTIME140.dll` 到临时目录会被拒（`fopen: Permission denied`）。要验证就用 `--onedir` 产物，或直接 `python source\main.py`。
 2. **PowerShell 直接管道捕获子进程输出会失败**：报 `Access to the path '\\.\pipe\LOCAL\dotnet_...' is denied`。用 `Start-Process -Wait -RedirectStandardOutput/-RedirectStandardError`，或 `cmd /c "... > log 2>&1"`。
 3. **git push 遇 schannel 证书吊销检查失败**：用 `git -c http.sslBackend=openssl push`（`publish_release.py` 已内置）。
-4. **令牌只放环境变量**：不要写进 `.git/config`、不要提交、不要写进文档。仓库里 `git remote` 必须是 `https://github.com/Karifura/AvenCores-open-antigravity-patcher.git`（无凭据）。
+4. **令牌只放环境变量**：不要写进 `.git/config`、不要提交、不要写进文档。`publish_release.py` 用 `push -u` 后会把令牌写进 `branch.main.remote`，发完必须执行
+   `git config branch.main.remote origin && git config branch.main.merge refs/heads/main` 清掉。
 5. **GitHub 令牌页面可能要求 sudo 二次确认**：若弹框，需账号本人输入口令，AI 不要代填。
+6. **文档别写实现细节**：对外文字只讲效果，避免任何签名、偏移、字节序列的描述。
 
 ## 7. 验收清单
 
-- [x] `get_status`（2.40 副本）== 未打补丁
-- [x] `do_patch_manager`（副本）→ 已打补丁，改动 6 字节
-- [x] `do_restore_manager`（副本）→ 未打补丁，回滚后与原文件逐字节一致
-- [x] 已打补丁的 2.40 二进制识别为 `patched`，不是 `unknown`
+- [x] 未处理状态识别正确
+- [x] 执行处理成功，可回读为「已处理」
+- [x] 从备份还原后与原文件逐字节一致
+- [x] 已处理的目标再次识别显示「已处理」，不是「未知」
 - [x] exe `ProductVersion=2.40 / FileVersion=2.40`，横幅显示 `v2.40`
-- [x] Release `v2.40` 在线，4 个附件 uploaded，正文纯中文
+- [x] Release `v2.40` 在线，4 个附件 uploaded，正文纯中文且不含实现细节

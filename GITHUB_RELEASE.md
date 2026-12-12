@@ -77,7 +77,7 @@ python tools\pack_release.py
 
 ```powershell
 git add -A
-git commit -m "fix(manager): support Antigravity 2.40.0 disp32 gate encoding (2.40)"
+git commit -m "release: Open AG Patcher 2.40"
 git tag v2.40
 ```
 
@@ -127,4 +127,4 @@ git push origin --delete v1.3.9
 - [ ] 4 个附件都在，大小为 exe ≈ 8.5 MB、源码包 ≈ 0.27 MB
 - [ ] `sha256sum -c SHA256SUMS.txt` 通过
 - [ ] 下载 exe 双击：弹 UAC，菜单标题行显示 `v2.40`
-- [ ] 菜单里 `Antigravity 2.0` 一栏显示 `already patched` / `unpatched`，**不是** `unknown`，更不是 `gate signature not found`
+- [ ] 菜单里 `Antigravity 2.0` 一栏显示「已处理 / 未处理」，**不是**「未知」，也不报「不支持的版本」

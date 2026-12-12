@@ -1,54 +1,82 @@
+<div align="center">
+
 # Open AG Patcher 2.40
 
-> 原始项目（引用地址）：<https://github.com/trustybird/AvenCores-open-antigravity-patcher>
-> 本仓库：<https://github.com/Karifura/AvenCores-open-antigravity-patcher>
+**解除 Antigravity（反重力）登录时的地区限制**
 
-## 本次修复：Antigravity 2.40.0 报「找不到门签名（不支持的版本？）」
+[![Latest](https://img.shields.io/badge/latest-2.40-2ea043?style=flat-square)](https://github.com/Karifura/AvenCores-open-antigravity-patcher/releases/latest)
+[![原始项目](https://img.shields.io/badge/原始项目-trustybird%2FAvenCores-1f6feb?style=flat-square)](https://github.com/trustybird/AvenCores-open-antigravity-patcher)
 
-在 Antigravity **2.40.0** 中，`language_server.exe`（219.8 MB）一打补丁就中止，提示
-`gate signature not found (unsupported version?)`。原因是 2.40 把「读取令牌」这一小段编译成了
-`disp32` 形式：
+</div>
 
+---
+
+## 🎉 本次版本
+
+针对 **Antigravity 2.40.0** 重新适配。此前版本在这一版上会提示「不支持的版本」，处理无法继续；现在可以直接使用。
+
+## ✅ 主要变化
+
+- **支持 Antigravity 2.40.0** —— 不再出现「不支持的版本」提示，可正常处理。
+- **兼容旧版本** —— 之前的 Antigravity 版本依旧可以处理，无需更换工具。
+- **界面全中文** —— 菜单、状态提示、错误信息均为中文。
+- **状态一眼可见** —— 每个目标实时显示「已处理 / 未处理」，处理失败会说明原因。
+- **安全可逆** —— 处理前自动备份，随时一键还原；还原后与原文件完全一致。
+
+## 🎯 支持的目标
+
+| 目标 | 说明 |
+|---|---|
+| Antigravity IDE | 桌面版主程序 |
+| Antigravity 2.0 | 后台服务（`language_server`） |
+| Antigravity CLI | 命令行工具 `agy` |
+| VS Code 扩展 | Antigravity 编辑器扩展 |
+
+## 📥 附件说明
+
+| 文件 | 用途 |
+|---|---|
+| `Open_AG_Patcher_Windows.exe` | Windows x64 主程序，单文件免安装，运行时请求管理员权限 |
+| `Open_AG_Patcher_2.40_src.zip` | 源码包，解压后 `python source/main.py` 即可运行，自带依赖 |
+| `SHA256SUMS.txt` | 附件校验和 |
+| `RELEASE_NOTES_2.40.md` | 本说明 |
+
+## 🚀 使用步骤
+
+1. 完全退出 Antigravity IDE / Antigravity 2.0（托盘图标也要退出）。
+2. 运行 `Open_AG_Patcher_Windows.exe`，在 UAC 弹框中点「是」。
+3. 按菜单选择要处理的目标，看到「已处理」即完成。
+4. 重新打开 Antigravity，正常登录。
+
+想回到原状：菜单 `5`–`8` 选择对应目标的还原项。
+
+## 🍎 macOS 提示
+
+处理后若系统拒绝启动应用，在终端执行一次本地重签名：
+
+```bash
+codesign --force --deep --sign - "/Applications/Antigravity.app"
 ```
-80 78 08 00                  cmp  byte [rax+8], 0
-74 2d                        je   <skip>
-48 8b 94 24 90 00 00 00      mov  rdx, [rsp+0x90]     ← 2.40 用 disp32 偏移
-48 89 50 60                  mov  [rax+0x60], rdx
-```
 
-而旧的管理器门签名写死了短格式 `48 8b <reg> 24`（只有 1 字节偏移），在 2.40 上一次都匹配不上，
-于是补丁器判定「不支持的版本」并退出。
+## 🔎 已确认可用
 
-## 改了什么（`source/patcher/manager/patcher.py`）
-
-`MANAGER_GATE_X64` 换成同时覆盖两种编码的双签名（未打补丁 + 已打补丁各一份）：
-
-- 未打补丁：`80 78 08 00 74 . 48 8b 94 24 90 00 00 00 48 89 50 60`
-- 已打补丁：`c6 40 08 01 90 90 48 8b 94 24 90 00 00 00 48 89 50 60`
-
-旧的短签名保留为 `MANAGER_GATE_X64_SHORT` 并挂到额外子门，所以 2.15–2.39 照样能打。
-补丁语义完全没变：仍是把 `cmp byte [rax+8],0` 改成 `mov byte [rax+8],1`
-（6 字节 `c6 40 08 01 90 90`，即 `hasValidAuth = true`）。
-严格唯一性校验与「不唯一就安全放弃」的行为一并保留，**没有任何硬编码偏移**。
-
-## 其他
-
-- `packaging` 依赖打入发布包（`source/vendor/packaging`），纯净 Python 环境免 `pip install`。
-- 版本号统一为 **2.40**（程序菜单标题、exe 文件属性、源码包命名）。
-
-## 验证（Antigravity 2.40.0，`language_server.exe` 219.8 MB）
+在 **Antigravity 2.40.0** 上完成完整流程验证：
 
 | 步骤 | 结果 |
 |---|---|
-| 打补丁前看状态 | `unpatched`（未打补丁） |
-| 应用补丁 | `patched`，命中 `0x23be580`，写入 6 字节 |
-| 从备份回滚 | `unpatched`，回滚后与原文件逐字节一致 |
-| 再次识别 | 显示 `patched`，不再出现 `unknown` |
+| 处理前查看状态 | 未处理 |
+| 执行处理 | 已处理 |
+| 从备份还原 | 未处理，且与原文件逐字节一致 |
+| 再次识别 | 正确显示已处理，不再显示「未知」 |
 
-## 附件
+## 📜 许可与出处
 
-- `Open_AG_Patcher_Windows.exe` — Windows x64 可执行文件（onefile，内嵌 UAC `requireAdministrator` 清单）
-- `Open_AG_Patcher_2.40_src.zip` — 源码包（解压后 `python source/main.py` 即可运行，无需装依赖）
-- `SHA256SUMS.txt` — 校验和
+- 原始项目（引用地址）：<https://github.com/trustybird/AvenCores-open-antigravity-patcher>
+- 本仓库：<https://github.com/Karifura/AvenCores-open-antigravity-patcher>
+- 遵循 **GPL-3.0**，保留原作者版权与署名。
 
-使用前请先完全退出 Antigravity IDE / Antigravity 2.0；打完补丁若想还原，菜单 RESTORE 区（`5`–`8`）逐项回滚。
+<div align="center">
+
+**用着顺手就给个 ⭐**
+
+</div>
