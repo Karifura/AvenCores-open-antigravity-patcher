@@ -2,7 +2,7 @@
 
 # 🔑 Open AG Patcher
 
-**让 Antigravity（反重力）在更多地区正常登录与使用**
+**让 Antigravity（反重力）2.40 在更多地区正常登录与使用**
 
 [![Latest](https://img.shields.io/badge/release-v2.40-2ea043?style=flat-square)](https://github.com/Karifura/AvenCores-open-antigravity-patcher/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1f6feb?style=flat-square)](#-系统要求)
