@@ -28,15 +28,17 @@
 
 ### 发布资产（`release/`，已生成并校验）
 
-| 文件 | 字节数 | SHA256 |
-|---|---|---|
-| `Open_AG_Patcher_Windows.exe` | 8,953,118 | `4d0163523850a73112dd4b96e00caea6afd3f714ecf9e406683c06fbbe95030e` |
-| `Open_AG_Patcher_1.3.9_src.zip` | 268,760 | `795031c83ac34c565d9bb9081ccb1d1933b8f89acc30677325abef8584ce199a` |
-| `RELEASE_NOTES_1.3.9.md` | 3,414 | （Release 描述正文，可不上传） |
-| `SHA256SUMS.txt` | 190 | 上面两行就是它的内容 |
+| 文件 | 说明 |
+|---|---|
+| `Open_AG_Patcher_Windows.exe` | 8,953,118 字节，SHA256 `4d0163523850a73112dd4b96e00caea6afd3f714ecf9e406683c06fbbe95030e`（**固定不变**） |
+| `Open_AG_Patcher_1.3.9_src.zip` | 源码包，约 27 万字节；**哈希以 `release/SHA256SUMS.txt` 为准** |
+| `RELEASE_NOTES_1.3.9.md` | Release 描述正文（可不上传） |
+| `SHA256SUMS.txt` | 上面两行的权威校验和，随每次 `pack_release.py` 重算 |
+
+> 为什么源码 zip 的哈希不在本文写死：zip 里装着 `HANDOFF.md` / `README.zh-CN.md` 这些文档，只要文档改一个字 zip 哈希就变（自引用死循环）。**任何校验都以 `release/SHA256SUMS.txt` 与 GitHub Release 页面上的实际文件为准。**
 
 exe 元数据已核对：`ProductVersion=1.3.9`、`FileVersion=1.3.9`、`FileDescription=Open AG Patcher`、内嵌 `requireAdministrator` 清单、图标已打。
-源码 zip 是干净包（58 条目，无 `build/dist/release/__pycache__`，含 `source/vendor/packaging`，解压即可 `python source/main.py`）。
+源码 zip 是干净包（61 条目，无 `build/dist/release/__pycache__`，含 `source/vendor/packaging`，解压即可 `python source/main.py`）。
 
 ---
 
@@ -172,8 +174,8 @@ MANAGER_GATE_X64 = Gate(
 - [ ] `git ls-remote https://github.com/<USER>/AvenCores-open-antigravity-patcher` 能看到 `refs/heads/main` 与 `refs/tags/v1.3.9`
 - [ ] 仓库首页能看到 `README.md`、`README.zh-CN.md`、`source/`、`tools/`
 - [ ] `v1.3.9` Release 页面存在，标题 `Open AG Patcher 1.3.9`，正文是俄/中双语说明
-- [ ] 三个附件在页面可下载，大小分别为 `8,953,118` / `268,760` / `190` 字节
-- [ ] 下载 `SHA256SUMS.txt` 与两个附件，本地 `Get-FileHash -Algorithm SHA256` 与文件内两行一致
+- [ ] 三个附件在页面可下载：exe 为 `8,953,118` 字节，zip 与 `SHA256SUMS.txt` 大小与本地 `release/` 内文件一致
+- [ ] 下载 `SHA256SUMS.txt` 与两个附件，本地 `Get-FileHash -Algorithm SHA256` 与文件内两行一致（exe 必须是 `4d0163…5030e`）
 - [ ] 下载 exe 双击：弹 UAC，菜单标题行显示 `v1.3.9`，`Antigravity 2.0` 一栏显示 `already patched`（不是 `unknown`，更不是 `gate signature not found`）
 
 ---
