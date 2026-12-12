@@ -52,11 +52,12 @@ def print_update_status_notice():
         print_network_error_banner()
     elif isinstance(LAST_UPDATE_RESULT, tuple) and LAST_UPDATE_RESULT[0] == "update_available":
         _, tag, url = LAST_UPDATE_RESULT
-        info(f"New version available: {color(tag, COLOR_GREEN, COLOR_BOLD)} (current: {color(VERSION, COLOR_YELLOW)})")
+        cur = f" (current: {color(VERSION, COLOR_YELLOW)})" if VERSION else ""
+        info(f"New version available: {color(tag, COLOR_GREEN, COLOR_BOLD)}{cur}")
         hint(f"Download: {color(url, COLOR_CYAN)}")
         print()
     elif LAST_UPDATE_RESULT == "up_to_date":
-        ok(f"Patcher is up to date (v{VERSION})")
+        ok("Patcher is up to date")
         print()
 
 
@@ -76,7 +77,7 @@ def _fetch_latest_release(timeout=5):
     """Fetch latest release info from GitHub API. Returns (tag, html_url) or (None, None)."""
     req = urllib.request.Request(API_URL, headers={
         "Accept": "application/vnd.github.v3+json",
-        "User-Agent": f"OpenAGPatcher/{VERSION}",
+        "User-Agent": f"OpenAGPatcher/{VERSION}" if VERSION else "OpenAGPatcher",
     })
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -95,6 +96,11 @@ def check_for_updates(silent=True, timeout=5):
     If silent=False, always prints the result.
     """
     global LAST_UPDATE_RESULT
+    if not VERSION:
+        # 无版本号时不做版本比较（否则任何 tag 都会判定为“有新版本”）。
+        LAST_UPDATE_RESULT = "disabled"
+        return False
+
     tag, url = _fetch_latest_release(timeout=timeout)
 
     if tag is None:
@@ -115,7 +121,7 @@ def check_for_updates(silent=True, timeout=5):
 
     LAST_UPDATE_RESULT = "up_to_date"
     if not silent:
-        ok(f"Already up to date (v{VERSION})")
+        ok("Already up to date")
     return False
 
 
@@ -146,14 +152,15 @@ def handle_patch_failure():
 
     if has_update and isinstance(LAST_UPDATE_RESULT, tuple) and LAST_UPDATE_RESULT[0] == "update_available":
         _, tag, url = LAST_UPDATE_RESULT
-        info(f"An update for Open Antigravity Patcher is available: {color(tag, COLOR_GREEN, COLOR_BOLD)} (current: {color(VERSION, COLOR_YELLOW)})")
+        cur = f" (current: {color(VERSION, COLOR_YELLOW)})" if VERSION else ""
+        info(f"An update for Open Antigravity Patcher is available: {color(tag, COLOR_GREEN, COLOR_BOLD)}{cur}")
         hint(f"Download: {color(url, COLOR_CYAN)}")
         if confirmed("A patcher update is available. Would you like to open the releases page to install it?"):
             webbrowser.open(url or RELEASES_URL)
             ok(f"Opening: {color(url or RELEASES_URL, COLOR_CYAN)}")
     else:
         if LAST_UPDATE_RESULT == "up_to_date":
-            ok(f"You are using the latest version of Open Antigravity Patcher (v{VERSION}).")
+            ok("You are using the latest version of Open Antigravity Patcher.")
 
         hint(f"Issue tracker: {color(ISSUES_URL, COLOR_CYAN)}")
         if confirmed("Would you like to open GitHub to create an issue?"):

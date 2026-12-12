@@ -107,7 +107,7 @@ def _frame_row(left, right="", accent=COLOR_CYAN):
 
 def print_banner():
     title_left = color("Open AG Patcher", COLOR_BOLD)
-    title_right = color(f"v{VERSION}", COLOR_GREEN, COLOR_BOLD)
+    title_right = color(f"v{VERSION}", COLOR_GREEN, COLOR_BOLD) if VERSION else ""
 
     label_col = 12  # ширина колонки подписей (Telegram/YouTube) для ровной сетки
     telegram = color("Telegram".ljust(label_col), COLOR_YELLOW) + link("https://t.me/avencoresyt", "t.me/avencoresyt", COLOR_DIM, COLOR_UNDERLINE)

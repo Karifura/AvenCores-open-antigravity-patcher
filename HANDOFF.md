@@ -1,201 +1,113 @@
-# HANDOFF — 交给执行 AI 的交接文档
+# 交接文档 —— Open AG Patcher 2.40
 
-> 交接对象：负责把 **Open AG Patcher 1.3.9** 上传到 GitHub 的 AI / 操作者。
-> 本机已把**代码、构建、打包、本地 git 提交**全部做完，**唯一没做的是联网推送**（本机没有任何 GitHub 凭据）。
-> 路径一律用绝对路径，直接照抄即可。
+> 原始项目（引用地址）：<https://github.com/trustybird/AvenCores-open-antigravity-patcher>
+> 本仓库（已发布）：<https://github.com/Karifura/AvenCores-open-antigravity-patcher>
+> 发布页：<https://github.com/Karifura/AvenCores-open-antigravity-patcher/releases/tag/v2.40>
+> 本地路径：`C:\Users\29656\Documents\deepseek-harness\default-workspace\AvenCores-open-antigravity-patcher`
 
----
-
-## 1. 一句话任务
-
-把 `C:\Users\29656\Documents\deepseek-harness\default-workspace\AvenCores-open-antigravity-patcher` 这个**已经 init + commit + tag 的本地仓库**推到 GitHub，并把 `release/` 里的 4 个文件挂成 `v1.3.9` 的 Release 附件。
+这份文档写给接手维护的 AI/操作者：现状是什么、改了什么、怎么重建、怎么再发版。
 
 ---
 
-## 2. 当前状态（已核实）
+## 1. 一句话现状
 
-| 项 | 值 |
-|---|---|
-| 仓库根目录 | `C:\Users\29656\Documents\deepseek-harness\default-workspace\AvenCores-open-antigravity-patcher` |
-| git 状态 | 已 `git init -b main`，工作区干净，59 个跟踪文件 |
-| 提交 | `db386b5` — `fix(manager): support Antigravity 2.40.0 disp32 gate encoding; release 1.3.9`（root commit） |
-| 标签 | `v1.3.9`（轻量 tag，已指向 db386b5） |
-| 远端 | 无（`origin` 未配置，等你加） |
-| 本地 git 身份 | `user.name=AvenCores`、`user.email=avencores@users.noreply.github.com`（可改） |
-| 关键本地配置 | `http.sslBackend=openssl`（**必须保留**，原因见 §6.1） |
-| gh CLI | **未安装** |
-| 凭据 | **无**：无 `~/.git-credentials`、GCM 无账号、`~/.ssh` 只有 `known_hosts`、`GH_TOKEN`/`GITHUB_TOKEN` 均为空 |
+代码已修好（Antigravity 2.40.0 的 `disp32` 门签名），exe 已重建（`ProductVersion=2.40`），源码包已打好，仓库与 `v2.40` Release 已在线，4 个附件齐全。
 
-### 发布资产（`release/`，已生成并校验）
+## 2. 这次修复的根因（不要改回去）
 
-| 文件 | 说明 |
-|---|---|
-| `Open_AG_Patcher_Windows.exe` | 8,953,118 字节，SHA256 `4d0163523850a73112dd4b96e00caea6afd3f714ecf9e406683c06fbbe95030e`（**固定不变**） |
-| `Open_AG_Patcher_1.3.9_src.zip` | 源码包，约 27 万字节；**哈希以 `release/SHA256SUMS.txt` 为准** |
-| `RELEASE_NOTES_1.3.9.md` | Release 描述正文（可不上传） |
-| `SHA256SUMS.txt` | 上面两行的权威校验和，随每次 `pack_release.py` 重算 |
+Antigravity **2.40.0** 的 `language_server.exe`（219.8 MB）一打补丁就报
+`gate signature not found (unsupported version?)`。原因是 2.40 把「读令牌」那段从短格式地址改成了 `disp32`：
 
-> 为什么源码 zip 的哈希不在本文写死：zip 里装着 `HANDOFF.md` / `README.zh-CN.md` 这些文档，只要文档改一个字 zip 哈希就变（自引用死循环）。**任何校验都以 `release/SHA256SUMS.txt` 与 GitHub Release 页面上的实际文件为准。**
+```
+80 78 08 00                  cmp  byte [rax+8], 0
+74 2d                        je   <skip>
+48 8b 94 24 90 00 00 00      mov  rdx, [rsp+0x90]     ← 2.40 用 disp32
+48 89 50 60                  mov  [rax+0x60], rdx
+```
 
-exe 元数据已核对：`ProductVersion=1.3.9`、`FileVersion=1.3.9`、`FileDescription=Open AG Patcher`、内嵌 `requireAdministrator` 清单、图标已打。
-源码 zip 是干净包（61 条目，无 `build/dist/release/__pycache__`，含 `source/vendor/packaging`，解压即可 `python source/main.py`）。
+旧签名写死 `48 8b <reg> 24`（1 字节偏移），在 2.40 一次都匹配不上。
 
----
+`source/patcher/manager/patcher.py` 里现在是这样：
 
-## 3. 阻塞点：需要一份 GitHub 凭据
+- `MANAGER_GATE_X64`（2.40 编码，主门）
+  - 未打补丁：`\x80\x78\x08\x00\x74.\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60`
+  - 已打补丁：`\xc6\x40\x08\x01\x90\x90\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60`
+  - 写入：`6 字节 c6 40 08 01 90 90`（`cmp byte [rax+8],0` → `mov byte [rax+8],1`，即 `hasValidAuth=true`），`offset=0`
+- `MANAGER_GATE_X64_SHORT`（旧短签名，2.15–2.39 照旧可打）作为额外子门挂在同一目标上。
 
-三选一，任选其一即可解除阻塞（**不要在本机尝试交互式 `gh auth login`**，没有 gh，且浏览器回调在沙箱里走不通）：
+**必须保留**：严格唯一性校验 + 不唯一就安全放弃 + **没有硬编码偏移**。改签名时不要引入固定 offset。
 
-1. **PAT（推荐）**：一个有 `repo` 权限的 classic token（`ghp_...`）或 fine-grained token（需 *Contents: read/write* + *Administration: read/write*，用于建仓库）。
-2. **已经建好的空仓库地址 + 可推送凭据**：例如 `https://<user>:<token>@github.com/<user>/AvenCores-open-antigravity-patcher.git`。
-3. **网页手动上传**：见 §5.3，不需要任何本机凭据。
+## 3. 版本号的两处来源（必须同步）
 
----
+| 位置 | 现在的值 | 作用 |
+|---|---|---|
+| `source/patcher/constants.py` | `VERSION = "2.40"` | 界面标题、About、更新检查 |
+| `source/version.txt` | `filevers/prodvers=(2, 40, 0, 0)`、`FileVersion/ProductVersion='2.40'` | exe 文件属性 |
 
-## 4. 路径 A：一条命令发完（推荐）
+`tools/pack_release.py` 的 `read_version()` 会先读 `constants.py` 的 `VERSION`（正则），读不到才回退 `version.txt` 三元组，所以源码包名跟着 `VERSION` 走。
+
+改版本时：改这两处 → 重建 exe → 重新打包 → 改 `tools/publish_release.py` 的 `TAG/VERSION/ASSETS` → 重发。
+
+## 4. 目录速览
+
+```
+AvenCores-open-antigravity-patcher/
+├─ README.md                纯中文说明（含引用地址）
+├─ RELEASE_NOTES_2.40.md    Release 正文（纯中文）
+├─ GITHUB_RELEASE.md        发版流程（纯中文）
+├─ HANDOFF.md               本文档
+├─ Open_AG_Patcher.cmd      免安装启动器（cd source && python main.py）
+├─ LICENSE                  GPL-3.0（保留原作者版权）
+├─ source/
+│  ├─ main.py               入口（已加 vendor 引导）
+│  ├─ version.txt           exe 版本资源
+│  ├─ build_windows.bat     onefile + UAC 清单构建
+│  ├─ icon.ico
+│  ├─ vendor/packaging/     内置依赖，干净环境免 pip install
+│  └─ patcher/
+│     ├─ constants.py       版本、最小支持版本、下载地址
+│     ├─ manager/patcher.py ← 本次修复的核心
+│     ├─ ide/ cli/ vscode/  其余三个目标
+│     └─ utils/             console（横幅）、update（更新检查）、backup 等
+├─ tools/
+│  ├─ pack_release.py       生成 release/（exe 副本 + 源码包 + 校验和 + 说明）
+│  └─ publish_release.py    建仓库 → 推 main → 推标签 → 建 Release → 传附件
+└─ release/                 发布件（exe / src.zip / SHA256SUMS.txt / notes）
+```
+
+## 5. 重建与再发版（最短路径）
 
 ```powershell
-$py = "C:\Users\29656\AppData\Local\Programs\Python\Python312\python.exe"
-$env:GH_TOKEN = "ghp_xxxxxxxxxxxxxxxx"          # repo 权限
-cd C:\Users\29656\Documents\deepseek-harness\default-workspace\AvenCores-open-antigravity-patcher
-& $py tools\publish_release.py
+cd AvenCores-open-antigravity-patcher\source
+python -m PyInstaller --onefile --uac-admin --clean --noupx --icon=icon.ico `
+  --name=Open_AG_Patcher_Windows --version-file=version.txt `
+  --paths=vendor --hidden-import=packaging --hidden-import=packaging.version main.py
+
+cd ..
+python tools\pack_release.py
+
+git add -A
+git commit -m "release: 2.40"
+git tag v2.40
+$env:GH_TOKEN = "ghp_你的令牌"
+python tools\publish_release.py
 ```
 
-`tools/publish_release.py` 会依次做（幂等，可重复跑）：
+细节与手动网页发布路径见 [`GITHUB_RELEASE.md`](GITHUB_RELEASE.md)。
 
-1. `GET /user` → 拿到 `login`
-2. `GET /repos/{login}/AvenCores-open-antigravity-patcher` → 不存在就 `POST /user/repos` 建公开仓库
-3. `git push -u <带 token 的 url> main --force` + 推 `refs/tags/v1.3.9`
-4. `POST /releases` → 用 `RELEASE_NOTES_1.3.9.md` 作为正文，建 `v1.3.9`（非草稿）
-5. 逐个上传 4 个附件到 `upload_url`（已存在则跳过）
+## 6. 踩过的坑（别再踩）
 
-想换仓库名：`$env:REPO_NAME = "my-fork-name"`。
-**跑完后立刻 `$env:GH_TOKEN = ""` 清掉环境变量**，不要写进任何文件。
+1. **onefile 的 exe 不要在沙箱/受限环境里跑冒烟测试**：解 `VCRUNTIME140.dll` 到临时目录会被拒（`fopen: Permission denied`）。要验证就用 `--onedir` 产物，或用 `python source\main.py` 直接跑。
+2. **PowerShell 直接管道捕获子进程输出会失败**：报 `Access to the path '\\.\pipe\LOCAL\dotnet_...' is denied`。用 `Start-Process -Wait -RedirectStandardOutput/-RedirectStandardError`，或 `cmd /c "... > log 2>&1"`。
+3. **git push 遇 schannel 证书吊销检查失败**：用 `git -c http.sslBackend=openssl push`（`publish_release.py` 已内置）。
+4. **令牌只放环境变量**：不要写进 `.git/config`、不要提交、不要写进文档。仓库里 `git remote` 必须是 `https://github.com/Karifura/AvenCores-open-antigravity-patcher.git`（无凭据）。
+5. **GitHub 令牌页面可能要求 sudo 二次确认**：若弹框，需账号本人输入口令，AI 不要代填。
 
----
+## 7. 验收清单
 
-## 5. 路径 B/C：手动推 + 手动发
-
-### 5.1 纯 git 推送
-
-```powershell
-cd C:\Users\29656\Documents\deepseek-harness\default-workspace\AvenCores-open-antigravity-patcher
-
-git -c http.sslBackend=openssl remote add origin https://github.com/<USER>/AvenCores-open-antigravity-patcher.git
-git -c http.sslBackend=openssl push -u origin main
-git -c http.sslBackend=openssl push origin refs/tags/v1.3.9
-```
-
-首次推送会要求账号密码 → 用户名填 GitHub 用户名，密码填 **PAT**（GitHub 早已不接受账号密码）。
-
-### 5.2 gh CLI（若你愿意先装）
-
-```powershell
-winget install --id GitHub.cli -e
-gh auth login --hostname github.com --git-protocol https --web
-cd C:\Users\29656\Documents\deepseek-harness\default-workspace\AvenCores-open-antigravity-patcher
-gh repo create AvenCores-open-antigravity-patcher --public --source . --remote origin --push
-gh release create v1.3.9 "release/Open_AG_Patcher_Windows.exe" "release/Open_AG_Patcher_1.3.9_src.zip" "release/SHA256SUMS.txt" "release/RELEASE_NOTES_1.3.9.md" --title "Open AG Patcher 1.3.9" --notes-file RELEASE_NOTES_1.3.9.md
-```
-
-### 5.3 完全手动（不碰本机 git）
-
-1. 在 GitHub 网页新建仓库 `AvenCores-open-antigravity-patcher`（Public，不要勾 README/.gitignore/license）。
-2. 打开 `release/Open_AG_Patcher_1.3.9_src.zip` 解压，把里面的 `open-antigravity-patcher-1.3.9/` **内容**（不是外层目录）拖进网页 **Add file → Upload files**，提交到 `main`。
-3. Releases → **Draft a new release** → tag 填 `v1.3.9` → 标题 `Open AG Patcher 1.3.9` → 描述粘贴 `RELEASE_NOTES_1.3.9.md` 全文。
-4. 附件拖入：`Open_AG_Patcher_Windows.exe`、`Open_AG_Patcher_1.3.9_src.zip`、`SHA256SUMS.txt`。
-5. Publish release。
-
-> 注意：手动网页上传会丢掉 `db386b5` 这条提交历史与 `v1.3.9` tag 的 git 对象，但 Release 页面照样能用。优先选路径 A/B。
-
----
-
-## 6. 环境坑（照做，别重新踩）
-
-### 6.1 git 的 HTTPS 必须走 OpenSSL，否则 100% 失败
-
-```text
-fatal: unable to access 'https://github.com/...': schannel: AcquireCredentialsHandle failed:
-SEC_E_NO_CREDENTIALS (0x8009030e) - 安全程序包没有可用的凭证
-```
-
-本机沙箱挡住了 Windows 凭据存储，schannel 拿不到客户端凭据。**所有 git 网络命令都加 `-c http.sslBackend=openssl`**（已写进仓库本地配置，`git -c` 只是保险）。加上之后 `git ls-remote https://github.com/trustybird/AvenCores-open-antigravity-patcher` 可以正常返回 refs（已实测）。
-
-### 6.2 PowerShell 直接跑外部程序会撞命名管道拒绝
-
-```text
-ResourceUnavailable: 程序'cmd.exe'运行失败： Access to the path '\\.\pipe\LOCAL\dotnet_...' is denied.
-[sandbox: file access denied under workspace-write mode]
-```
-
-把命令写进 `.cmd` 文件，再 `cmd /c "script.cmd > log 2>&1"`，最后读 log：
-
-```powershell
-Set-Content "$env:TEMP\run.cmd" "git ... 2>&1`r`necho done" -Encoding ascii
-cmd /c "`"$env:TEMP\run.cmd`" > `"$env:TEMP\run.log`" 2>&1"
-Get-Content "$env:TEMP\run.log"
-```
-
-### 6.3 Python / 构建环境
-
-- 解释器：`C:\Users\29656\AppData\Local\Programs\Python\Python312\python.exe`（本机 3 个 Python 都没装 `packaging`，所以源码里 vendor 了一份）。
-- PyInstaller 相关轮子被解压到 `C:\Users\29656\Documents\deepseek-harness\default-workspace\.builddeps`（pyinstaller 6.22.3、hooks-contrib、altgraph、pefile、pywin32-ctypes、setuptools），构建时用 `PYTHONPATH=.builddeps;source\vendor`。
-- **不要试图在沙箱里跑 onefile 的 exe 做冒烟测试**：会把 `VCRUNTIME140.dll` 解到临时目录时被拒（`fopen: Permission denied`）。要验证就用 `--onedir` 产物跑（本次已用 onedir 验证：菜单显示 `v1.3.9`，正确识别 `Antigravity 2.0 / 2.40.0 / 219.8 MB`）。
-
----
-
-## 7. 代码改动（发布内容的实质）
-
-只有一个功能改动，位于 `source/patcher/manager/patcher.py:92-126`：
-
-```python
-MANAGER_GATE_X64 = Gate(
-    rb"\x80\x78\x08\x00\x74.\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60",   # 2.40.0 未打补丁
-    rb"\xc6\x40\x08\x01\x90\x90\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60", # 2.40.0 已打补丁
-    b"\xc6\x40\x08\x01\x90\x90",
-    offset=0,
-    desc="hasValidAuth=true (x64)",
-)
-```
-
-- 旧短格式签名保留为 `MANAGER_GATE_X64_SHORT`，通过 `MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_SHORT)` 组合（即 `MANAGER_GATE_X64_ANY`），再与 ARM64 合成 `MANAGER_GATE`。
-- 严格唯一性校验、「不唯一/找不到就安全放弃」、无固定偏移 —— 三条原有安全性质全部保留。
-- 另：`source/main.py:4-6` 加了 `sys.path.insert(0, .../vendor)` 引导；`source/patcher/constants.py` 版本 → `1.3.9`；`source/version.txt` 同步 1,3,9,0。
-- 已有验证：副本上 `unpatched → patched(6 字节，实际 5 个字节值变化，0x582 原值已是 08) → restore 后逐字节一致`；真实二进制当前处于 **已打补丁** 状态（`long_patched` 命中 1 次 @`0x23be580`，旁有 `language_server.exe.agybak`）。
-
-**不要做的事**：不要再去给真实 `language_server.exe` 打补丁/回滚（已完成且正在使用）；不要提交 `release/*.exe|zip`（`.gitignore` 已排除，只作 Release 附件）；不要为了"看起来更新"乱改版本号（改了就得重构建 exe 与 zip）。
-
----
-
-## 8. 验收清单（DoD）
-
-发布完成后逐条打勾，并把结果回填到本文件末尾：
-
-- [ ] `git ls-remote https://github.com/<USER>/AvenCores-open-antigravity-patcher` 能看到 `refs/heads/main` 与 `refs/tags/v1.3.9`
-- [ ] 仓库首页能看到 `README.md`、`README.zh-CN.md`、`source/`、`tools/`
-- [ ] `v1.3.9` Release 页面存在，标题 `Open AG Patcher 1.3.9`，正文是俄/中双语说明
-- [ ] 三个附件在页面可下载：exe 为 `8,953,118` 字节，zip 与 `SHA256SUMS.txt` 大小与本地 `release/` 内文件一致
-- [ ] 下载 `SHA256SUMS.txt` 与两个附件，本地 `Get-FileHash -Algorithm SHA256` 与文件内两行一致（exe 必须是 `4d0163…5030e`）
-- [ ] 下载 exe 双击：弹 UAC，菜单标题行显示 `v1.3.9`，`Antigravity 2.0` 一栏显示 `already patched`（不是 `unknown`，更不是 `gate signature not found`）
-
----
-
-## 9. 回滚 / 收尾
-
-- 推送错了：`git -c http.sslBackend=openssl push origin --delete v1.3.9`，再在网页删 Release。
-- 本地一切都可重来：`release/` 可由 `python tools/pack_release.py` 重建（需先有 `source/dist/Open_AG_Patcher_Windows.exe`；重建 exe 用 `source/build_windows.bat`）。
-- 工作区里 `_smoketmp\_MEI00002aec2`（空目录）与 `pip.log` / `pip2.log` 是沙箱残留（被进程/ACL 占用），与发布无关，可忽略。
-
----
-
-## 10. 回填区（执行者填写）
-
-```text
-执行时间：
-使用路径：A / B / C
-仓库地址：
-Release 地址：
-附件校验：exe OK?  zip OK?
-exe 冒烟结果（版本行 / Antigravity 2.0 状态）：
-遗留问题：
-```
+- [x] `get_status`（2.40 副本）== 未打补丁
+- [x] `do_patch_manager`（副本）→ 已打补丁，改动 6 字节
+- [x] `do_restore_manager`（副本）→ 未打补丁，回滚后与原文件逐字节一致
+- [x] 已打补丁的 2.40 二进制识别为 `patched`，不是 `unknown`
+- [x] exe `ProductVersion=2.40 / FileVersion=2.40`，横幅显示 `v2.40`
+- [x] Release `v2.40` 在线，4 个附件 uploaded，正文纯中文

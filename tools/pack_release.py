@@ -27,15 +27,27 @@ SKIP_FILES = {".DS_Store", "Thumbs.db"}
 
 
 def read_version():
+    """Single source of truth: VERSION in source/patcher/constants.py."""
+    import re
+
+    path = os.path.join(ROOT, "source", "patcher", "constants.py")
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+    except OSError:
+        return "dev"
+
+    m = re.search(r'^VERSION\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if m:
+        return m.group(1)
+
+    # fall back to the PyInstaller version resource 4-tuple
     path = os.path.join(ROOT, "source", "version.txt")
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             text = f.read()
     except OSError:
         return "dev"
-    # version.txt is a PyInstaller version resource: look for the 4-tuple
-    import re
-
     m = re.search(r"\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)", text)
     if not m:
         return "dev"

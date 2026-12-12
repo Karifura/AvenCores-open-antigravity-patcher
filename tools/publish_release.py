@@ -1,4 +1,4 @@
-"""Publish Open AG Patcher 1.3.9 to GitHub: repo + push + release assets.
+"""Publish Open AG Patcher 2.40 to GitHub: repo + push + release assets.
 
 Requires a GitHub token with `repo` scope in env GH_TOKEN (or pass as argv[1]):
 
@@ -8,8 +8,8 @@ Requires a GitHub token with `repo` scope in env GH_TOKEN (or pass as argv[1]):
 What it does:
   1. GET /user                      -> resolve login
   2. POST /user/repos               -> create the repo if it does not exist
-  3. git push  main + tag v1.3.9    -> source, notes, scripts
-  4. POST /releases                 -> release v1.3.9 with RELEASE_NOTES body
+  3. git push  main + tag v2.40    -> source, notes, scripts
+  4. POST /releases                 -> release v2.40 with RELEASE_NOTES body
   5. POST upload_url                -> Open_AG_Patcher_Windows.exe, src zip, SHA256SUMS.txt
 
 Idempotent: an existing repo / release / asset is reused instead of failing.
@@ -25,8 +25,8 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 API = "https://api.github.com"
-TAG = "v1.3.9"
-VERSION = "1.3.9"
+TAG = "v2.40"
+VERSION = "2.40"
 REPO_NAME = os.environ.get("REPO_NAME", "AvenCores-open-antigravity-patcher")
 DESCRIPTION = (
     "Open AG Patcher - region/auth bypass patcher for Antigravity "
@@ -34,9 +34,9 @@ DESCRIPTION = (
 )
 ASSETS = [
     "Open_AG_Patcher_Windows.exe",
-    "Open_AG_Patcher_1.3.9_src.zip",
+    "Open_AG_Patcher_2.40_src.zip",
     "SHA256SUMS.txt",
-    "RELEASE_NOTES_1.3.9.md",
+    "RELEASE_NOTES_2.40.md",
 ]
 
 
