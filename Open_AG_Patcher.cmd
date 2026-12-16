@@ -1,5 +1,5 @@
 @echo off
-rem Open AG Patcher launcher (Antigravity 2.40.0 gate fix build)
+rem Open AG Patcher launcher (Antigravity 2.41.1 gate fix build)
 setlocal
 cd /d "%~dp0source"
 python "%~dp0source\main.py" %*

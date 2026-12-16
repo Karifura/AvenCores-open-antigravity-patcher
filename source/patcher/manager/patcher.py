@@ -112,6 +112,25 @@ MANAGER_GATE_X64_SHORT = Gate(
     desc="hasValidAuth=true (x64, short)",
 )
 
+# 2.41.1: same auth gate recompiled again — the token attach now carries two
+# stack-loaded fields written to [rax+0x60] and [rax+0x68], and the je
+# displacement grew. Keep its own sub-gate so 2.15-2.40 stay untouched.
+#   80 78 08 00                       cmp  byte [rax+8],0
+#   74 47                             je   ...
+#   48 8b 94 24 88 00 00 00           mov  rdx,[rsp+0x88]
+#   48 89 50 60                       mov  [rax+0x60],rdx
+#   48 8b 94 24 90 00 00 00           mov  rdx,[rsp+0x90]
+#   48 89 50 68                       mov  [rax+0x68],rdx
+MANAGER_GATE_X64_241 = Gate(
+    rb"\x80\x78\x08\x00\x74.\x48\x8b\x94\x24....\x48\x89\x50\x60"
+    rb"\x48\x8b\x94\x24....\x48\x89\x50\x68",
+    rb"\xc6\x40\x08\x01\x90\x90\x48\x8b\x94\x24....\x48\x89\x50\x60"
+    rb"\x48\x8b\x94\x24....\x48\x89\x50\x68",
+    b"\xc6\x40\x08\x01\x90\x90",
+    offset=0,
+    desc="hasValidAuth=true (x64, 2.41)",
+)
+
 MANAGER_GATE_X64 = Gate(
     rb"\x80\x78\x08\x00\x74.\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60",
     rb"\xc6\x40\x08\x01\x90\x90\x48\x8b\x94\x24\x90\x00\x00\x00\x48\x89\x50\x60",
@@ -120,9 +139,9 @@ MANAGER_GATE_X64 = Gate(
     desc="hasValidAuth=true (x64)",
 )
 
-# 2.40+ first: its block is disjoint from the legacy one, so ordering only decides
+# 2.41+ first: its block is disjoint from the legacy one, so ordering only decides
 # which label a build reports; uniqueness checks stay per sub-gate.
-MANAGER_GATE_X64_ANY = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_SHORT,
+MANAGER_GATE_X64_ANY = MultiGate(MANAGER_GATE_X64_241, MANAGER_GATE_X64, MANAGER_GATE_X64_SHORT,
                                  desc="hasValidAuth=true (x64)")
 
 # arm64: force hasValidAuth and remove the token-attachment branch.

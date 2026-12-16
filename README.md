@@ -2,16 +2,16 @@
 
 # 🔑 Open AG Patcher
 
-**让 Antigravity（反重力）2.40 在更多地区正常登录与使用**
+**让 Antigravity（反重力）2.41 在更多地区正常登录与使用**
 
-[![Latest](https://img.shields.io/badge/release-v2.40-2ea043?style=flat-square)](https://github.com/Karifura/AvenCores-open-antigravity-patcher/releases/latest)
+[![Latest](https://img.shields.io/badge/release-v2.41-2ea043?style=flat-square)](https://github.com/Karifura/AvenCores-open-antigravity-patcher/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1f6feb?style=flat-square)](#-系统要求)
 [![UI](https://img.shields.io/badge/界面-纯中文-8250df?style=flat-square)](#-界面预览)
 [![License](https://img.shields.io/badge/license-GPL--3.0-d29922?style=flat-square)](LICENSE)
 
 一键解除 Antigravity 登录时的**地区限制**，无需 VPN，也不用改 Google 账号地区。
 
-[下载](#-下载与安装) · [使用](#-三步开始使用) · [常见问题](#-常见问题) · [更新日志](RELEASE_NOTES_2.40.md)
+[下载](#-下载与安装) · [使用](#-三步开始使用) · [常见问题](#-常见问题) · [更新日志](RELEASE_NOTES_2.41.md)
 
 </div>
 

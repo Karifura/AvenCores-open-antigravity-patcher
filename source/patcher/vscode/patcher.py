@@ -27,7 +27,6 @@ BAK_EXT = ".vscodebak"
 # ---------------------------------------------------------------------------
 # PART 1 — маркер и оригинальная строка в extension.js
 PART1_ANCHOR = "outputChannel.appendLine('[INSTALL] Checking Antigravity releases...');"
-
 # Гибкий regex для PART 1: допускает разные кавычки и пробелы, но требует
 # ПОЛНЫЙ вызов appendLine — вместе с закрывающей скобкой и опциональной ';'.
 # Это гарантирует, что вставка попадёт ПОСЛЕ вызова, а не внутри него.
@@ -61,20 +60,82 @@ PART2_RE = re.compile(
 PART2_DONE_RE = re.compile(r"const\s+isChannelChanged\s*=\s*false\s*;")
 PART2_REPLACEMENT = "const isChannelChanged = false;"
 
+# ---------------------------------------------------------------------------
+# 1.14.0+ layout: the bundle was minified and rebuilt, so the old anchors no
+# longer exist. Keep a second set of anchors keyed on the stable string
+# literals; the receiver / flag-variable names are captured from the match.
+#
+# PART 1 anchor:  <recv>.appendLine("[INSTALL] Checking Antigravity releases...");
+# The injected guard uses the receiver name, the already-resolved target path
+# (`ha`) and the bundled fs/path aliases (`na` / `pa`) — same effect as PART 1.
+PART1_ANCHOR_RE_V2 = re.compile(
+    r"(?P<recv>[A-Za-z_$][\w$]*)\s*\.\s*appendLine\s*\(\s*"
+    r"(?P<q>['\"])\[INSTALL\]\s*Checking Antigravity releases[^'\"]*(?P=q)"
+    r"\s*\)\s*;?"
+)
+PART1_INJECT_V2_TPL = (
+    "{{const __prim=ha;"
+    "const __cands=[__prim,(0,pa.join)((0,pa.dirname)(__prim),'antigravity'+((0,pa.extname)(__prim)||''))];"
+    "for(const __p of __cands){{if(__p&&(0,na.existsSync)(__p)){{"
+    "{recv}.appendLine('[INSTALL] Existing binary found at '+__p+'. Skipping version check and re-download.');"
+    "return __p;}}}}}}"
+)
+
+# PART 2: the flag is computed into a minified local, e.g.
+#   let rh=sa&&Ud&&a&&!Mi&&!g;
+# Force it to false so the channel-change path never re-downloads.
+PART2_RE_V2 = re.compile(
+    r"let\s+(?P<flag>[A-Za-z_$][\w$]*)\s*=\s*sa&&Ud&&a&&!Mi&&!g;"
+)
+PART2_REPLACEMENT_V2_TPL = "let {flag}=false;"
+
+
+PART1_V2_MARK = "Existing binary found at"
+
+# v2: after the rewrite the flag reads `let <flag>=false;` and the channel-change
+# log branch right after it is still there. Anchoring on the log keeps the check
+# specific to this spot-ish (it is the only such log in the bundle).
+PART2_RE_V2_MOD = re.compile(
+    r"let\s+(?P<flag>[A-Za-z_$][\w$]*)\s*=\s*false;.{0,4000}?"
+    r"\w+\.appendLine\(`\[INSTALL\] Release channel change detected",
+    re.S)
+
+
+def _part1_injected(content):
+    return (PART1_INJECT in content) or (PART1_V2_MARK in content)
+
+
+def _part1_inject_v2(recv):
+    return PART1_INJECT_V2_TPL.format(recv=recv)
+
+
+def _part2_done(content):
+    if PART2_DONE_RE.search(content):
+        return True
+    # v2: the minified flag assignment was rewritten to `let X=false;`
+    return bool(PART2_RE_V2_MOD.search(content))
+
 
 def is_already_patched(content):
     """True, если обе части патча уже применены к extension.js."""
-    return (PART1_INJECT in content) and ("const isChannelChanged = false;" in content)
+    return _part1_injected(content) and _part2_done(content)
 
 
 def _apply_part1(content):
     """Возвращает (новый_контент, статус). Статус: 'applied'|'already'|'not-found'."""
-    if PART1_INJECT in content:
+    if _part1_injected(content):
         return content, "already"
     m = PART1_ANCHOR_RE.search(content)
     if m:
         insert_at = m.end(1)
         new_content = content[:insert_at] + PART1_INJECT + content[insert_at:]
+        return new_content, "applied"
+    # 1.14.0+ anchor: any receiver + stable message literal
+    m2 = PART1_ANCHOR_RE_V2.search(content)
+    if m2:
+        recv = m2.group("recv")
+        insert_at = m2.end()
+        new_content = content[:insert_at] + _part1_inject_v2(recv) + content[insert_at:]
         return new_content, "applied"
     # Фолбэк: точный поиск по маркеру (на случай экзотического форматирования)
     idx = content.find(PART1_ANCHOR)
@@ -94,10 +155,18 @@ def _apply_part2(content):
         if n:
             return new_content, "applied"
         return content, "already"
+    if _part2_done(content):
+        return content, "already"
     new_content, n = PART2_RE.subn(PART2_REPLACEMENT, content)
-    if not n:
-        return content, "not-found"
-    return new_content, "applied"
+    if n:
+        return new_content, "applied"
+    # 1.14.0+ : minified flag assignment
+    m2 = PART2_RE_V2.search(content)
+    if m2:
+        repl = m2.group(0).split("=", 1)[0] + "=false;"
+        new_content = PART2_RE_V2.sub(repl, content)
+        return new_content, "applied"
+    return content, "not-found"
 
 
 def _make_backup(path):

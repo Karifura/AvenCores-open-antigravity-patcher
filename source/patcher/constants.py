@@ -1,5 +1,5 @@
 # 版本号：与本次修复对齐的 Antigravity 版本。
-VERSION = "2.40"
+VERSION = "2.41"
 MIN_AG_VERSION = "2.5.5"
 MIN_ANTIGRAVITY_VERSION = "2.15.0"
 DOWNLOAD_URL = "https://antigravity.google/download"
