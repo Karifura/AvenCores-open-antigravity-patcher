@@ -112,6 +112,42 @@ CLI_GATE_X64 = Gate(
     offset=9,
     desc="eligibility screen off (x64)",
 )
+# CLI 1.2.16: eligibility screen recompiled again — two byte flags are tested
+# and both branch to the "ineligible" return, and the branches are je (not jne):
+#   test rax,rax ; je nil
+#   cmp byte[rax+8],0 ; nop ; je ineligible
+#   cmp byte[rax+9],0 ; je ineligible
+#   ... build the eligible result
+# NOP both je so the eligible path is always taken. The 8-byte fix rewrites
+#   je#1 (74 xx)  ; cmp byte[rax+9],0 ; je#2 (74 xx)
+# into
+#   nop nop       ; cmp byte[rax+9],0 ; nop nop
+# leaving the flag test byte-identical so the patched form is distinguishable.
+CLI_GATE_X64_216 = Gate(
+    rb"\x48\x85\xc0\x0f\x84....\x80\x78\x08\x00\x90\x74.\x80\x78\x09\x00\x74.",
+    rb"\x48\x85\xc0\x0f\x84....\x80\x78\x08\x00\x90\x90\x90\x80\x78\x09\x00\x90\x90",
+    b"\x90\x90\x80\x78\x09\x00\x90\x90",
+    offset=14,
+    desc="eligibility screen off (x64, 1.2.16)",
+)
+# CLI 1.6.0: eligibility screen recompiled again — back to two tests, both je,
+# with the byte8 check compiled as cmp byte[rcx+8],0 and the ineligible log
+# ("Account ineligible: ... not available in your location") hanging off it:
+#   test rax,rax ; jne other
+#   test rcx,rcx ; je  eligible
+#   cmp byte[rcx+8],0 ; jne eligible
+#   ... build the ineligible result
+# Rewrite the cmp into a repeated test rcx,rcx (ZF stays 0 since rcx != 0 here)
+# so the jne always selects eligible — no branch displacement changes.
+# The trailing 48 89 c8 e8 (mov rax,rcx ; call) keeps this to the one screen
+# site; the look-alike check elsewhere in the binary has a different tail.
+CLI_GATE_X64_160 = Gate(
+    rb"\x48\x85\xc0\x0f\x85....\x48\x85\xc9\x0f\x84....\x80\x79\x08\x00\x0f\x85....\x48\x89\xc8\xe8",
+    rb"\x48\x85\xc0\x0f\x85....\x48\x85\xc9\x0f\x84....\x48\x85\xc9\x90\x0f\x85....\x48\x89\xc8\xe8",
+    b"\x48\x85\xc9\x90",
+    offset=18,
+    desc="eligibility screen off (x64, 1.6.0)",
+)
 # arm64:
 #   cbnz x1,error ; cbz x0,eligible ; ldrb w1,[x0,#8] ; tbnz w1,#0,eligible
 #   bl failure_builder + spills.
@@ -164,6 +200,8 @@ CLI_GATE_ARM64_W2 = Gate(
 )
 
 CLI_GATE = MultiGate(
+    CLI_GATE_X64_160,
+    CLI_GATE_X64_216,
     CLI_GATE_X64,
     CLI_GATE_ARM64,
     CLI_GATE_ARM64_W2,

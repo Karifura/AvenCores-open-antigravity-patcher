@@ -1,10 +1,10 @@
-# 发布 Open AG Patcher 2.40 到 GitHub
+# 发布 Open AG Patcher 2.41 到 GitHub
 
 > 原始项目（引用地址）：<https://github.com/trustybird/AvenCores-open-antigravity-patcher>
 > 本仓库：<https://github.com/Karifura/AvenCores-open-antigravity-patcher>
-> 发布说明正文：[`RELEASE_NOTES_2.40.md`](RELEASE_NOTES_2.40.md)
+> 发布说明正文：[`RELEASE_NOTES_2.41.md`](RELEASE_NOTES_2.41.md)
 
-本仓库已经在线发布过，下面的流程用于**再次发版**（改代码 → 重建 → 重新上传）。当前标记：`v2.40`。
+本仓库已经在线发布过，下面的流程用于**再次发版**（改代码 → 重建 → 重新上传）。当前标记：`v2.41`。
 
 ---
 
@@ -43,8 +43,8 @@ python -m PyInstaller --onefile --uac-admin --clean --noupx ^
 
 `source\build_windows.bat` 是同一套参数，双击即可。版本号来自两处，必须一致：
 
-- `source/patcher/constants.py` → `VERSION = "2.40"`（程序界面显示）
-- `source/version.txt` → `filevers/prodvers=(2, 40, 0, 0)`、`FileVersion/ProductVersion='2.40'`（exe 文件属性）
+- `source/patcher/constants.py` → `VERSION = "2.41"`（程序界面显示）
+- `source/version.txt` → `filevers/prodvers=(2, 41, 0, 0)`、`FileVersion/ProductVersion='2.41'`（exe 文件属性）
 
 核对 exe 元数据：
 
@@ -65,11 +65,11 @@ python tools\pack_release.py
 | 文件 | 内容 |
 |---|---|
 | `Open_AG_Patcher_Windows.exe` | 上一步的 exe 副本（Windows x64，onefile，UAC 清单） |
-| `Open_AG_Patcher_2.40_src.zip` | 干净源码包（不含 build/dist/release，含 `vendor/packaging`） |
+| `Open_AG_Patcher_2.41_src.zip` | 干净源码包（不含 build/dist/release，含 `vendor/packaging`） |
 | `SHA256SUMS.txt` | 上面两个文件的 sha256 |
-| `RELEASE_NOTES_2.40.md` | 发布说明正文（脚本自动从仓库根目录复制） |
+| `RELEASE_NOTES_2.41.md` | 发布说明正文（脚本自动从仓库根目录复制） |
 
-源码包内的顶层目录名是 `open-antigravity-patcher-2.40/`。
+源码包内的顶层目录名是 `open-antigravity-patcher-2.41/`。
 
 ---
 
@@ -77,8 +77,8 @@ python tools\pack_release.py
 
 ```powershell
 git add -A
-git commit -m "release: Open AG Patcher 2.40"
-git tag v2.40
+git commit -m "release: Open AG Patcher 2.41"
+git tag v2.41
 ```
 
 ---
@@ -96,9 +96,9 @@ python tools\publish_release.py
 
 - 脚本用令牌调 `POST /user/repos`，仓库已存在时跳过创建；
 - 推送用 `-c http.sslBackend=openssl`，规避本机 schannel 报 `CRYPT_E_NO_REVOCATION_CHECK`；
-- 发布说明正文取自 `RELEASE_NOTES_2.40.md`，Release 标题为 `Open AG Patcher 2.40`；
+- 发布说明正文取自 `RELEASE_NOTES_2.41.md`，Release 标题为 `Open AG Patcher 2.41`；
 - 附件来自 `release\`，名字必须与脚本里的 `ASSETS` 完全一致：
-  `Open_AG_Patcher_Windows.exe`、`Open_AG_Patcher_2.40_src.zip`、`SHA256SUMS.txt`、`RELEASE_NOTES_2.40.md`。
+  `Open_AG_Patcher_Windows.exe`、`Open_AG_Patcher_2.41_src.zip`、`SHA256SUMS.txt`、`RELEASE_NOTES_2.41.md`。
 
 > 环境变量优先用 `GH_TOKEN`；也支持 `GITHUB_TOKEN`，或把令牌作为第一个命令行参数传入。令牌不要提交、不要贴进文档。
 
@@ -106,10 +106,10 @@ python tools\publish_release.py
 
 ## 6. 手动发布（网页版，没装本机令牌时用）
 
-1. 把源码推上去：`git push origin main` 与 `git push origin v2.40`（或在网页上传源码包内容）。
-2. Releases → **Draft a new release** → 标签填 `v2.40`（目标 `main`）→ 标题 `Open AG Patcher 2.40`。
-3. 描述处粘贴 `RELEASE_NOTES_2.40.md` 全文。
-4. **Attach binaries**：拖入 `release\Open_AG_Patcher_Windows.exe`、`release\Open_AG_Patcher_2.40_src.zip`、`release\SHA256SUMS.txt`。
+1. 把源码推上去：`git push origin main` 与 `git push origin v2.41`（或在网页上传源码包内容）。
+2. Releases → **Draft a new release** → 标签填 `v2.41`（目标 `main`）→ 标题 `Open AG Patcher 2.41`。
+3. 描述处粘贴 `RELEASE_NOTES_2.41.md` 全文。
+4. **Attach binaries**：拖入 `release\Open_AG_Patcher_Windows.exe`、`release\Open_AG_Patcher_2.41_src.zip`、`release\SHA256SUMS.txt`。
 5. 勾选 `Set as the latest release` → 发布。
 
 替换旧版本时，先删旧 Release（Releases 页 → 对应 Release → Delete），再删旧标签：
@@ -122,9 +122,9 @@ git push origin --delete v1.3.9
 
 ## 7. 发布后核对清单
 
-- [ ] `https://github.com/Karifura/AvenCores-open-antigravity-patcher/releases/tag/v2.40` 可访问，`Latest` 标记在该版本上
-- [ ] Release 正文是**纯中文**`RELEASE_NOTES_2.40.md` 的内容
+- [ ] `https://github.com/Karifura/AvenCores-open-antigravity-patcher/releases/tag/v2.41` 可访问，`Latest` 标记在该版本上
+- [ ] Release 正文是**纯中文**`RELEASE_NOTES_2.41.md` 的内容
 - [ ] 4 个附件都在，大小为 exe ≈ 8.5 MB、源码包 ≈ 0.27 MB
 - [ ] `sha256sum -c SHA256SUMS.txt` 通过
-- [ ] 下载 exe 双击：弹 UAC，菜单标题行显示 `v2.40`
+- [ ] 下载 exe 双击：弹 UAC，菜单标题行显示 `v2.41`
 - [ ] 菜单里 `Antigravity 2.0` 一栏显示「已处理 / 未处理」，**不是**「未知」，也不报「不支持的版本」
