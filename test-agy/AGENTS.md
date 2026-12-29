@@ -9,6 +9,8 @@ Google периодически перекомпилирует проверку 
 
 Файлы:
 - `test_cli_releases.py` — сам тест (только stdlib).
+- `test_cli_165_gates.py` — офлайн-тесты гейтов CLI 1.6.5 на синтетических
+  arm64/x64-фрагментах (без сети, только stdlib).
 - `__init__.py` — пустой, для `unittest discover`.
 
 ## 2. Как запускать
@@ -49,6 +51,30 @@ python -m unittest discover -s test-agy -v
     экрана): `cbnz x1; cbz x0; ldrb w2,[x0,#8]; tbnz w2,#0; bl`, фикс `22 00 80 52`.
   - `CLI_GATE_ARM64_W4` — CLI 1.2.7+, проверка внутри хелпера: `cbz x0; ldrb w4,...`
     + `ldp x4,x5,[x0,#0x48]`, фикс `24 00 80 52`.
+  - `CLI_GATE_X64_NOP` — CLI 1.6.4/1.6.5 x64: экран с выравнивающим NOP
+    `0f 1f 40 00` между `cmp` и `jne`, фикс `48 85 c0 90` (offset 9).
+  - `CLI_GATE_ARM64_W10` — CLI 1.6.4/1.6.5 arm64: экран с регистром `w10`
+    и хвостом `ldp x10,x11,[x0,#0x48]`, фикс `2a 00 80 52` (offset 4).
+  - `CLI_AUTH_RESULT_X64` — CLI 1.6.4/1.6.5 x64: `handleAuthResult.func1`
+    (`test rcx,rcx`/`cmp [rcx+8],0`), хвост `mov rax,rcx; 48 89 c8` отсекает
+    инлайн-дубль из `checkConsumerPlanEligibility`, фикс `48 85 c9 90` (offset 9).
+    На arm64 эта функция уже матчится `CLI_GATE_ARM64_W2`.
+  - `CLI_CONSUMER_PLAN_ARM64` — CLI 1.6.4/1.6.5 arm64:
+    `checkConsumerPlanEligibility`, 40-байтная сигнатура (хвост отличает от
+    двух чужих прологов), фикс `mov x0,xzr; mov x1,xzr; mov x2,xzr; ret`
+    (16 байт).
+  - `CLI_CONSUMER_PLAN_X64` — CLI 1.6.4/1.6.5 x64: та же функция, фикс первых
+    9 байт `xor eax,eax; xor ebx,ebx; xor ecx,ecx; ret; nop; nop`.
+  - `CLI_FREE_TIER_ARM64` — CLI 1.6.4/1.6.5 arm64:
+    `authclient.checkFreeTierEligibility`, 40-байтная сигнатура (в 1.2.7
+    укороченная давала 2 ложных совпадения), фикс `mov x0,xzr; mov x1,xzr; ret`
+    (12 байт).
+  - `CLI_FREE_TIER_X64` — CLI 1.6.4/1.6.5 x64: та же функция, фикс первых
+    3 байт `xor eax,eax; ret`.
+  - Все варианты 1.6.4/1.6.5 зарегистрированы субгейтами в одном `CLI_GATE`
+    (`MultiGate`): на старых билдах они отсутствуют и не требуются, а на 1.6.4/1.6.5
+    `get_status` возвращает `patched` только когда пропатчены все 4 совпавших
+    гейта. Офлайн-регрессии: `python3 test-agy/test_cli_165_gates.py`.
 
 ## 4. Тест упал с `signature not found` — что делать
 

@@ -99,7 +99,12 @@ class MultiGate:
 
 
 # ---------------------------------------------------------------------------
-# Gate 1: CLI eligibility screen (единственный гейт начальной проверки).
+# CLI eligibility gates. До 1.6.4 хватало одного экрана проверки; в 1.6.4/1.6.5
+# после его патча логин всё ещё упирается в три дополнительные функции:
+# handleAuthResult.func1, checkConsumerPlanEligibility и
+# checkFreeTierEligibility. Все варианты — субгейты одного MultiGate:
+# отсутствующие в старом билде сигнатуры не матчатся и не требуются, а все
+# совпавшие должны быть пропатчены (get_status проверяет каждый матч).
 # x64:
 #   test rax,rax ; je eligible ; cmp byte[rax+8],0 ; jne eligible ; call failure_builder
 # Repeating the non-null test keeps ZF=0, so jne always selects eligible.
@@ -111,6 +116,16 @@ CLI_GATE_X64 = Gate(
     b"\x48\x85\xc0\x90",
     offset=9,
     desc="eligibility screen off (x64)",
+)
+# x64 (CLI 1.6.4/1.6.5): между cmp и jne компилятор вставил выравнивающий NOP
+# 0f 1f 40 00, поэтому старая сигнатура не матчится. Заменяем cmp на
+# test rax,rax ; nop; NOP остаётся на месте, длина и адреса не меняются.
+CLI_GATE_X64_NOP = Gate(
+    rb"\x48\x85\xc0\x0f\x84....\x80\x78\x08\x00\x0f\x1f\x40\x00\x0f\x85....",
+    rb"\x48\x85\xc0\x0f\x84....\x48\x85\xc0\x90\x0f\x1f\x40\x00\x0f\x85....",
+    b"\x48\x85\xc0\x90",
+    offset=9,
+    desc="eligibility screen off (x64, 1.6.4/1.6.5)",
 )
 # arm64:
 #   cbnz x1,error ; cbz x0,eligible ; ldrb w1,[x0,#8] ; tbnz w1,#0,eligible
@@ -147,6 +162,20 @@ CLI_GATE_ARM64_W4 = Gate(
     offset=4,
     desc="eligibility screen off (arm64, w4)",
 )
+# arm64 (CLI 1.6.4/1.6.5): та же проверка, но компилятор выделил w10 вместо w4
+# и хвост ldp x10,x11,[x0,#0x48]:
+#   cbz x0,eligible ; ldrb w10,[x0,#8] ; tbnz w10,#0,eligible
+#   ldp x10,x11,[x0,#0x48] ...
+# mov w10,#1 заставляет tbnz всегда выбирать ветку eligible.
+CLI_GATE_ARM64_W10 = Gate(
+    rb"[\x00\x20\x40\x60\x80\xa0\xc0\xe0]..\xb4\x0a\x20\x40\x39"
+    rb"[\x0a\x2a\x4a\x6a\x8a\xaa\xca\xea].[\x00-\x07]\x37\x0a\xac\x44\xa9",
+    rb"[\x00\x20\x40\x60\x80\xa0\xc0\xe0]..\xb4\x2a\x00\x80\x52"
+    rb"[\x0a\x2a\x4a\x6a\x8a\xaa\xca\xea].[\x00-\x07]\x37\x0a\xac\x44\xa9",
+    b"\x2a\x00\x80\x52",
+    offset=4,
+    desc="eligibility screen off (arm64, w10)",
+)
 # arm64 (CLI 1.2.7+, инлайн-проверка в функции экрана) — главный гейт экрана,
 # без него экран "Eligibility check failed:" выживает даже с пропатченным w4:
 #   cbnz x1,? ; cbz x0,eligible ; ldrb w2,[x0,#8] ; tbnz w2,#0,eligible
@@ -163,16 +192,90 @@ CLI_GATE_ARM64_W2 = Gate(
     desc="eligibility screen off (arm64, w2)",
 )
 
+# x64 (CLI 1.6.4/1.6.5) handleAuthResult.func1: та же форма проверки, но по rcx:
+#   test rcx,rcx ; je ... ; cmp byte[rcx+8],0 ; jne ...
+# Похожий инлайн-блок есть и внутри checkConsumerPlanEligibility, поэтому в
+# сигнатуру добавлен хвост mov rax,rcx (48 89 c8) после jne — он уникален.
+# На arm64 эта функция уже матчится CLI_GATE_ARM64_W2 (та же форма).
+CLI_AUTH_RESULT_X64 = Gate(
+    rb"\x48\x85\xc9\x0f\x84....\x80\x79\x08\x00\x0f\x85....\x48\x89\xc8",
+    rb"\x48\x85\xc9\x0f\x84....\x48\x85\xc9\x90\x0f\x85....\x48\x89\xc8",
+    b"\x48\x85\xc9\x90",
+    offset=9,
+    desc="auth result eligibility off (x64)",
+)
+
+# CLI 1.6.4/1.6.5 checkConsumerPlanEligibility — вторая дополнительная проверка.
+# arm64: пролог (stack check + b.ls) заменяем на немедленный возврат нулевой
+# успешной тройки: mov x0,xzr ; mov x1,xzr ; mov x2,xzr ; ret (16 байт).
+# 40-байтная сигнатура включает хвост после фикса: такой же пролог встречается
+# ещё в трёх функциях, хвост отделяет нужную.
+CLI_CONSUMER_PLAN_ARM64 = Gate(
+    rb"\x90\x0b\x40\xf9\xf1\x03\x03\xd1\x3f\x02\x10\xeb\xa9\x23\x00\x54\xf4\x03"
+    rb"\x05\xd1\x9d\xfa\x3f\xa9\x9f\x02\x00\x91\xfd\x23\x00\xd1\xe4\x97\x16\xa9"
+    rb"\xe1\x0b\x15\xa9",
+    rb"\xe0\x03\x1f\xaa\xe1\x03\x1f\xaa\xe2\x03\x1f\xaa\xc0\x03\x5f\xd6\xf4\x03"
+    rb"\x05\xd1\x9d\xfa\x3f\xa9\x9f\x02\x00\x91\xfd\x23\x00\xd1\xe4\x97\x16\xa9"
+    rb"\xe1\x0b\x15\xa9",
+    b"\xe0\x03\x1f\xaa\xe1\x03\x1f\xaa\xe2\x03\x1f\xaa\xc0\x03\x5f\xd6",
+    offset=0,
+    desc="consumer plan eligibility off (arm64)",
+)
+# x64: lea r12,[rsp-0xc8] ; cmp r12,[r14+0x10] ; jbe ... (stack check)
+# заменяем первые 9 байт на xor eax,eax ; xor ebx,ebx ; xor ecx,ecx ; ret ; nop ; nop.
+CLI_CONSUMER_PLAN_X64 = Gate(
+    rb"\x4c\x8d\xa4\x24\x38\xff\xff\xff\x4d\x3b\x66\x10\x0f\x86\xc6\x06\x00\x00"
+    rb"\x55\x48\x89\xe5\x48\x81\xec\x40\x01\x00\x00",
+    rb"\x31\xc0\x31\xdb\x31\xc9\xc3\x90\x90\x3b\x66\x10\x0f\x86\xc6\x06\x00\x00"
+    rb"\x55\x48\x89\xe5\x48\x81\xec\x40\x01\x00\x00",
+    b"\x31\xc0\x31\xdb\x31\xc9\xc3\x90\x90",
+    offset=0,
+    desc="consumer plan eligibility off (x64)",
+)
+
+# CLI 1.6.4/1.6.5 authclient.checkFreeTierEligibility — последняя дополнительная
+# проверка (возвращает nil error). arm64: mov x0,xzr ; mov x1,xzr ; ret
+# (12 байт), хвост сигнатуры отделяет от старых билдов и чужих функций.
+CLI_FREE_TIER_ARM64 = Gate(
+    rb"\x90\x0b\x40\xf9\xf1\x43\x02\xd1\x3f\x02\x10\xeb\x29\x32\x00\x54\xf4\x43"
+    rb"\x04\xd1\x9d\xfa\x3f\xa9\x9f\x02\x00\x91\xfd\x23\x00\xd1\x60\x00\x00\xb4"
+    rb"\x03\x10\x41\xa9",
+    rb"\xe0\x03\x1f\xaa\xe1\x03\x1f\xaa\xc0\x03\x5f\xd6\x29\x32\x00\x54\xf4\x43"
+    rb"\x04\xd1\x9d\xfa\x3f\xa9\x9f\x02\x00\x91\xfd\x23\x00\xd1\x60\x00\x00\xb4"
+    rb"\x03\x10\x41\xa9",
+    b"\xe0\x03\x1f\xaa\xe1\x03\x1f\xaa\xc0\x03\x5f\xd6",
+    offset=0,
+    desc="free tier eligibility off (arm64)",
+)
+# x64: первые 3 байта stack-check-пролога заменяем на xor eax,eax ; ret
+# (nil error), остальной пролог остаётся недостижимым хвостом.
+CLI_FREE_TIER_X64 = Gate(
+    rb"\x4c\x8d\xa4\x24\x68\xff\xff\xff\x4d\x3b\x66\x10\x0f\x86\xf9\x06\x00\x00"
+    rb"\x55\x48\x89\xe5\x48\x81\xec\x10\x01\x00\x00\x0f\x1f\x00",
+    rb"\x31\xc0\xc3\x24\x68\xff\xff\xff\x4d\x3b\x66\x10\x0f\x86\xf9\x06\x00\x00"
+    rb"\x55\x48\x89\xe5\x48\x81\xec\x10\x01\x00\x00\x0f\x1f\x00",
+    b"\x31\xc0\xc3",
+    offset=0,
+    desc="free tier eligibility off (x64)",
+)
+
 CLI_GATE = MultiGate(
     CLI_GATE_X64,
+    CLI_GATE_X64_NOP,
     CLI_GATE_ARM64,
     CLI_GATE_ARM64_W2,
     CLI_GATE_ARM64_W4,
-    desc="eligibility screen off",
+    CLI_GATE_ARM64_W10,
+    CLI_AUTH_RESULT_X64,
+    CLI_CONSUMER_PLAN_ARM64,
+    CLI_CONSUMER_PLAN_X64,
+    CLI_FREE_TIER_ARM64,
+    CLI_FREE_TIER_X64,
+    desc="eligibility gates off",
 )
 
 ALL_GATES = [
-    (CLI_GATE, "eligibility screen off"),
+    (CLI_GATE, "eligibility gates off"),
 ]
 
 
